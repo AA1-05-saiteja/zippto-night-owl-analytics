@@ -1,0 +1,149 @@
+{
+  "segment_summary": [
+    {
+      "segment": "Night User (>=1 night order)",
+      "customers": 8968,
+      "pre_day_orders_per_user": 3.45,
+      "post_day_orders_per_user": 3.44,
+      "pre_day_gmv_per_user": 1991.08,
+      "post_day_gmv_per_user": 1976.54,
+      "post_day_var_contrib_per_user": 333.88,
+      "post_retention_pct": 86.31,
+      "day_order_change_per_user": -0.01
+    },
+    {
+      "segment": "Non-Night User (0 night orders)",
+      "customers": 33032,
+      "pre_day_orders_per_user": 3.4,
+      "post_day_orders_per_user": 3.44,
+      "pre_day_gmv_per_user": 1960.87,
+      "post_day_gmv_per_user": 1978.02,
+      "post_day_var_contrib_per_user": 334.1,
+      "post_retention_pct": 86.62,
+      "day_order_change_per_user": 0.04
+    }
+  ],
+  "pre_activity_tier_summary": [
+    {
+      "pre_activity_tier": "0 pre-orders",
+      "segment": "Night User (>=1 night order)",
+      "customers": 1193,
+      "pre_day_orders": 0.0,
+      "post_day_orders": 1.21,
+      "post_day_var_contrib": 117.56,
+      "delta_day_orders": 1.21
+    },
+    {
+      "pre_activity_tier": "0 pre-orders",
+      "segment": "Non-Night User (0 night orders)",
+      "customers": 4563,
+      "pre_day_orders": 0.0,
+      "post_day_orders": 1.28,
+      "post_day_var_contrib": 125.87,
+      "delta_day_orders": 1.28
+    },
+    {
+      "pre_activity_tier": "1-2 pre-orders",
+      "segment": "Night User (>=1 night order)",
+      "customers": 2998,
+      "pre_day_orders": 1.5,
+      "post_day_orders": 2.2,
+      "post_day_var_contrib": 213.76,
+      "delta_day_orders": 0.7
+    },
+    {
+      "pre_activity_tier": "1-2 pre-orders",
+      "segment": "Non-Night User (0 night orders)",
+      "customers": 11166,
+      "pre_day_orders": 1.48,
+      "post_day_orders": 2.21,
+      "post_day_var_contrib": 215.07,
+      "delta_day_orders": 0.73
+    },
+    {
+      "pre_activity_tier": "3-5 pre-orders",
+      "segment": "Night User (>=1 night order)",
+      "customers": 2894,
+      "pre_day_orders": 3.82,
+      "post_day_orders": 3.68,
+      "post_day_var_contrib": 357.97,
+      "delta_day_orders": -0.14
+    },
+    {
+      "pre_activity_tier": "3-5 pre-orders",
+      "segment": "Non-Night User (0 night orders)",
+      "customers": 10633,
+      "pre_day_orders": 3.83,
+      "post_day_orders": 3.72,
+      "post_day_var_contrib": 360.49,
+      "delta_day_orders": -0.11
+    },
+    {
+      "pre_activity_tier": "6+ pre-orders",
+      "segment": "Night User (>=1 night order)",
+      "customers": 1883,
+      "pre_day_orders": 8.19,
+      "post_day_orders": 6.46,
+      "post_day_var_contrib": 625.17,
+      "delta_day_orders": -1.74
+    },
+    {
+      "pre_activity_tier": "6+ pre-orders",
+      "segment": "Non-Night User (0 night orders)",
+      "customers": 6670,
+      "pre_day_orders": 8.26,
+      "post_day_orders": 6.52,
+      "post_day_var_contrib": 633.75,
+      "delta_day_orders": -1.74
+    }
+  ],
+  "repeat_by_city": [
+    {
+      "city": "Bengaluru",
+      "night_customers": 3089,
+      "repeat_customers": 2655,
+      "avg_night_orders": 3.26,
+      "repeat_rate_pct": 85.95
+    },
+    {
+      "city": "Gurugram",
+      "night_customers": 1583,
+      "repeat_customers": 1359,
+      "avg_night_orders": 3.31,
+      "repeat_rate_pct": 85.85
+    },
+    {
+      "city": "Hyderabad",
+      "night_customers": 1560,
+      "repeat_customers": 1321,
+      "avg_night_orders": 3.24,
+      "repeat_rate_pct": 84.68
+    },
+    {
+      "city": "Mumbai",
+      "night_customers": 2736,
+      "repeat_customers": 2352,
+      "avg_night_orders": 3.28,
+      "repeat_rate_pct": 85.96
+    }
+  ],
+  "experiment_daytime": [
+    {
+      "experiment_group": "control",
+      "customers": 20902,
+      "pre_day_orders_per_user": 3.4141,
+      "post_day_orders_per_user": 3.4213,
+      "post_day_gmv_per_user": 1963.94,
+      "post_day_var_contrib_per_user": 331.54
+    },
+    {
+      "experiment_group": "free_delivery",
+      "customers": 21098,
+      "pre_day_orders_per_user": 3.4076,
+      "post_day_orders_per_user": 3.4539,
+      "post_day_gmv_per_user": 1991.34,
+      "post_day_var_contrib_per_user": 336.55
+    }
+  ],
+  "selection_bias_note": "Night users already placed more pre-launch daytime orders than non-night users. Observational differences reflect both self-selection of active customers and any night engagement; the randomized free-delivery experiment shows no statistically significant daytime order lift (p=0.275)."
+}

@@ -1,0 +1,12 @@
+Issue,Detection rule,Rows affected,Fix,Before count,After count,Validation status
+Mixed UTC & IST timestamps,source_system == 'legacy_pos' OR created_at ends with 'Z',102224,Convert UTC to Asia/Kolkata; keep app IST unchanged; preserve created_at_raw,340249,340249,PASSED
+Inconsistent city spellings,"city not in canonical {Bengaluru, Mumbai, Gurugram, Hyderabad}",102359,"Map variants (Bombay, Bangalore, BLR, Gurgaon, Hyd, lowercase/whitespace) to canonical names",340249,340249,PASSED
+Exact duplicate rows (raw),orders_raw.duplicated() across all 15 raw columns,1133,Removed during order_id deduplication after city & timezone normalization,340249,339116,PASSED
+Cross-system/city duplicate order_ids (sequential),"duplicated(order_id, keep='first') after IST & city normalization (0 conflicting)",3702,"Keep first occurrence per order_id (DELIVERED: 3477, REFUNDED: 123, CANCELLED: 102)",340249,336547,PASSED
+Internal test orders (sequential),is_test == True (also accounts for all 917 missing customer_id FKs),900,Exclude test transactions from all analytical tables and KPIs,336547,335647,PASSED
+Cancelled orders separated (sequential),"status == 'CANCELLED' (non-test, deduplicated)",8661,Move to cancelled_orders table; exclude from delivered GMV & order counts,335647,326986,PASSED
+Refund transactions separated (sequential),status == 'REFUNDED' and gmv < 0 (order_id suffixed '-R'),10005,Move to refunds table; link via orig_order_id; aggregate before joining; preserve all valid refunds,326986,316981,PASSED
+Discount > GMV on delivered orders,status == 'DELIVERED' AND discount > gmv,0,Retained as-is per official cost_sheet net revenue formula 0.22*(GMV-discount)+delivery_fee,316981,316981,DOCUMENTED
+Missing delivered_minutes (raw),delivered_minutes IS NULL (all belong to CANCELLED/REFUNDED rows),18921,0 missing on DELIVERED orders; retained NULL on non-delivered rows,0,0,PASSED
+Missing promo_code (raw),promo_code IS NULL (orders placed without promo code),280899,Normal optional field; retained as NULL,340249,340249,PASSED
+Foreign key integrity (non-test),customer_id/store_id/rider_id not in dimension tables,0,Verified 0 orphan keys after test-order exclusion,335647,335647,PASSED

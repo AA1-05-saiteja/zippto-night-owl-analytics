@@ -1,0 +1,122 @@
+Question ID,Business question,Calculated answer,Unit,SQL query,Interpretation,Validation status
+Q1,How many delivered orders are there after cleaning across all 16 weeks?,"316,981",orders,"SELECT COUNT(*) AS delivered_orders
+FROM cleaned_orders;","Total cleaned, deduplicated, non-test delivered orders across all 16 weeks.",PASSED (SQL == Pandas)
+Q2,What is the net GMV by city since launch? Rank the cities.,"#1 Bengaluru: ₹32,123,771.74; #2 Mumbai: ₹29,164,027.49; #3 Gurugram: ₹17,017,372.66; #4 Hyderabad: ₹16,815,852.52",INR,"SELECT
+    city,
+    ROUND(SUM(net_gmv), 2) AS net_gmv,
+    RANK() OVER (ORDER BY SUM(net_gmv) DESC) AS city_rank
+FROM cleaned_orders
+WHERE is_post_launch
+GROUP BY city
+ORDER BY city_rank;","Bengaluru leads post-launch net GMV, followed by Mumbai, Gurugram, and Hyderabad.",PASSED (SQL == Pandas)
+Q3,What percentage of orders since launch are night orders?,16.89%,%,"SELECT
+    ROUND(100.0 * SUM(CASE WHEN is_night THEN 1 ELSE 0 END) / COUNT(*), 2) AS night_order_share_pct
+FROM cleaned_orders
+WHERE is_post_launch;",Night orders (00:00–04:00 IST) represent roughly one-sixth of post-launch volume.,PASSED (SQL == Pandas)
+Q4,What is the average order value of night and day orders since launch?,Night: ₹475.08 | Day: ₹575.30,INR,"SELECT
+    time_band,
+    ROUND(AVG(gmv), 2) AS aov
+FROM cleaned_orders
+WHERE is_post_launch
+GROUP BY time_band, is_night
+ORDER BY is_night DESC;",Night baskets are significantly smaller (~₹100 lower AOV) than daytime baskets.,PASSED (SQL == Pandas)
+Q5,What is the on-time delivery percentage for night and day orders since launch?,Night: 80.31% | Day: 66.58%,%,"SELECT
+    time_band,
+    ROUND(100.0 * AVG(CASE WHEN is_on_time THEN 1.0 ELSE 0.0 END), 2) AS on_time_pct
+FROM cleaned_orders
+WHERE is_post_launch
+GROUP BY time_band, is_night
+ORDER BY is_night DESC;",Night SLA performance (80.31%) outperforms daytime SLA performance (66.58%) by 13.73 percentage points.,PASSED (SQL == Pandas)
+Q6,"What is the contribution margin per order for night and day orders since launch, including store-nights with no orders?",Night: ₹-21.52/order | Day: ₹97.17/order,INR/order,"WITH ord AS (
+    SELECT
+        is_night,
+        time_band,
+        COUNT(*) AS orders,
+        SUM(variable_contribution) AS var_contrib
+    FROM order_unit_economics
+    WHERE is_post_launch
+    GROUP BY 1, 2
+),
+sc AS (
+    SELECT TRUE AS is_night, SUM(store_night_cost) AS store_cost
+    FROM store_night_ledger
+)
+SELECT
+    ord.time_band,
+    ROUND((ord.var_contrib - COALESCE(sc.store_cost, 0.0)) / ord.orders, 2) AS contribution_margin_per_order
+FROM ord
+LEFT JOIN sc ON ord.is_night = sc.is_night
+ORDER BY ord.is_night DESC;","Night delivery loses money per order after fixed store-night costs, while day delivery is strongly profitable.",PASSED (SQL == Pandas)
+Q7,Which city has the most negative contribution margin per night order?,Hyderabad (₹-52.14/order),City (INR/order),"WITH city_ord AS (
+    SELECT
+        city,
+        COUNT(*) AS night_orders,
+        SUM(variable_contribution) AS var_contrib
+    FROM order_unit_economics
+    WHERE is_post_launch AND is_night
+    GROUP BY 1
+),
+city_store AS (
+    SELECT city, SUM(store_night_cost) AS store_cost
+    FROM store_night_ledger
+    GROUP BY 1
+)
+SELECT
+    o.city,
+    ROUND((o.var_contrib - s.store_cost) / o.night_orders, 2) AS contribution_margin_per_night_order
+FROM city_ord o
+JOIN city_store s ON o.city = s.city
+ORDER BY contribution_margin_per_night_order ASC
+LIMIT 1;","Hyderabad has the lowest night order density per store-night, resulting in the worst unit loss.",PASSED (SQL == Pandas)
+Q8,What is the night repeat rate?,85.72%,%,"WITH cust_night AS (
+    SELECT
+        customer_id,
+        COUNT(*) AS night_orders
+    FROM cleaned_orders
+    WHERE is_post_launch AND is_night
+    GROUP BY 1
+)
+SELECT
+    ROUND(100.0 * SUM(CASE WHEN night_orders >= 2 THEN 1 ELSE 0 END) / COUNT(*), 2) AS night_repeat_rate_pct
+FROM cust_night;",Share of post-launch night customers who placed 2 or more night orders.,PASSED (SQL == Pandas)
+Q9,What is the refund rate for night and day orders since launch?,Night: 2.72% | Day: 1.81%,%,"SELECT
+    time_band,
+    ROUND(100.0 * SUM(refund_amount) / SUM(gmv), 2) AS refund_rate_pct
+FROM cleaned_orders
+WHERE is_post_launch
+GROUP BY time_band, is_night
+ORDER BY is_night DESC;",Night orders experience a noticeably higher refund rate than daytime orders.,PASSED (SQL == Pandas)
+Q10,How many duplicate order rows were removed?,"3,702",rows,"SELECT
+    COUNT(*) - COUNT(DISTINCT order_id) AS duplicate_rows_removed
+FROM raw_orders;",Exact and cross-system/city duplicate rows removed while preserving -R refund rows.,PASSED (SQL == Pandas)
+Q11,How many original raw rows have timestamps stamped in UTC?,"102,224",rows,"SELECT
+    SUM(CASE WHEN source_system = 'legacy_pos' OR RIGHT(CAST(created_at AS VARCHAR), 1) = 'Z' THEN 1 ELSE 0 END) AS utc_raw_rows
+FROM raw_orders;",Raw rows from legacy_pos with UTC ('Z') timestamps before IST normalization.,PASSED (SQL == Pandas)
+Q12,"What are the night orders per assigned user in the free-delivery and control groups, and what is the percentage lift?",Free delivery: 0.7467 | Control: 0.6501 | Lift: +14.85%,orders/user (%),"WITH grp_users AS (
+    SELECT experiment_group, COUNT(*) AS assigned_users
+    FROM experiment_assignment
+    GROUP BY 1
+),
+grp_orders AS (
+    SELECT experiment_group, COUNT(*) AS night_orders
+    FROM cleaned_orders
+    WHERE is_post_launch AND is_night
+    GROUP BY 1
+),
+rates AS (
+    SELECT
+        u.experiment_group,
+        u.assigned_users,
+        COALESCE(o.night_orders, 0) AS night_orders,
+        CAST(COALESCE(o.night_orders, 0) AS DOUBLE) / u.assigned_users AS orders_per_user
+    FROM grp_users u
+    LEFT JOIN grp_orders o ON u.experiment_group = o.experiment_group
+)
+SELECT
+    MAX(CASE WHEN experiment_group = 'free_delivery' THEN ROUND(orders_per_user, 4) END) AS free_delivery_rate,
+    MAX(CASE WHEN experiment_group = 'control' THEN ROUND(orders_per_user, 4) END) AS control_rate,
+    ROUND((
+        MAX(CASE WHEN experiment_group = 'free_delivery' THEN orders_per_user END) /
+        MAX(CASE WHEN experiment_group = 'control' THEN orders_per_user END) - 1.0
+    ) * 100.0, 2) AS lift_pct
+FROM rates;","Intent-to-treat comparison across all 42,000 assigned users including zero-order users.",PASSED (SQL == Pandas)

@@ -1,0 +1,32 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.venv/
+venv/
+env/
+
+# Environment & secrets
+.env
+.env.local
+
+# Raw & processed data (reproducibly downloaded/generated; do not publish raw customer-level CSVs)
+data/raw/*.csv
+data/raw/*.zip
+data/raw/*.json
+data/raw/*.md
+data/processed/*.parquet
+data/processed/*.duckdb
+data/processed/*.db
+# Keep cost sheets / small metadata if needed, or download all via download_data.py
+!data/raw/.gitkeep
+!data/processed/.gitkeep
+
+# Notebooks checkpoints
+.ipynb_checkpoints/
+
+# OS
+.DS_Store
+Thumbs.db
