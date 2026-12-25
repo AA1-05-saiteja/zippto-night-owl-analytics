@@ -29,23 +29,33 @@ RED = colors.HexColor("#DC2626")
 GREEN = colors.HexColor("#16A34A")
 
 
-def _table_style(header_bg=NAVY) -> TableStyle:
-    return TableStyle(
-        [
-            ("BACKGROUND", (0, 0), (-1, 0), header_bg),
-            ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
-            ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
-            ("FONTSIZE", (0, 0), (-1, 0), 8.5),
-            ("FONTSIZE", (0, 1), (-1, -1), 8),
-            ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, LIGHT_BG]),
-            ("GRID", (0, 0), (-1, -1), 0.4, colors.HexColor("#CBD5E1")),
-            ("VALIGN", (0, 0), (-1, -1), "TOP"),
-            ("TOPPADDING", (0, 0), (-1, -1), 4),
-            ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
-            ("LEFTPADDING", (0, 0), (-1, -1), 5),
-            ("RIGHTPADDING", (0, 0), (-1, -1), 5),
-        ]
-    )
+def _draw_footer(canvas, doc):
+    canvas.saveState()
+    canvas.setFont("Helvetica", 7.5)
+    canvas.setFillColor(colors.HexColor("#64748B"))
+    canvas.drawString(doc.leftMargin, 0.35 * inch, "Zippto Night Owl Analytics | India AI Open Round 2 | Kota Sai Teja")
+    canvas.drawRightString(A4[0] - doc.rightMargin, 0.35 * inch, f"Page {doc.page}")
+    canvas.restoreState()
+
+
+def _table_style(header_bg=NAVY, right_align_from: int | None = None) -> TableStyle:
+    cmds = [
+        ("BACKGROUND", (0, 0), (-1, 0), header_bg),
+        ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+        ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
+        ("FONTSIZE", (0, 0), (-1, 0), 8.5),
+        ("FONTSIZE", (0, 1), (-1, -1), 8),
+        ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, LIGHT_BG]),
+        ("GRID", (0, 0), (-1, -1), 0.4, colors.HexColor("#CBD5E1")),
+        ("VALIGN", (0, 0), (-1, -1), "TOP"),
+        ("TOPPADDING", (0, 0), (-1, -1), 4),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+        ("LEFTPADDING", (0, 0), (-1, -1), 5),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 5),
+    ]
+    if right_align_from is not None:
+        cmds.append(("ALIGN", (right_align_from, 1), (-1, -1), "RIGHT"))
+    return TableStyle(cmds)
 
 
 def generate_cfo_memo(reports_dir: Path | None = None) -> Path:
@@ -127,7 +137,7 @@ def generate_cfo_memo(reports_dir: Path | None = None) -> Path:
         ),
     ])
 
-    doc.build(story)
+    doc.build(story, onFirstPage=_draw_footer, onLaterPages=_draw_footer)
     return out_path
 
 
@@ -170,7 +180,7 @@ def generate_full_report(
     cell_s = ParagraphStyle("RCell", parent=styles["Normal"], fontSize=7.5, leading=9.5, textColor=NAVY)
 
     def _p(txt: str) -> Paragraph:
-        return Paragraph(str(txt).replace("&", "&amp;"), cell_s)
+        return Paragraph(str(txt).replace("₹", "Rs. ").replace("&", "&amp;"), cell_s)
 
     story = [
         Spacer(1, 1.2 * inch),
@@ -319,7 +329,7 @@ def generate_full_report(
     story.append(t_exp)
     story.append(Spacer(1, 4))
 
-    wk_tbl = [["Post-Launch Wk", "Free Del. Orders/User", "Control Orders/User", "Order Lift %", "FD Var CM/User", "Ctrl Var CM/User"]] + [
+    wk_tbl = [["Post-Launch Wk", "FD Orders/User", "Ctrl Orders/User", "Order Lift %", "FD Var CM/User", "Ctrl Var CM/User"]] + [
         [
             f"Week {int(r['post_launch_week'])}",
             f"{r['free_delivery_orders_per_user']:.4f}",
@@ -330,7 +340,7 @@ def generate_full_report(
         ]
         for r in exp_sum["weekly_novelty"]
     ]
-    t_wk = Table(wk_tbl, colWidths=[1.0 * inch, 1.2 * inch, 1.2 * inch, 0.95 * inch, 1.05 * inch, 1.1 * inch])
+    t_wk = Table(wk_tbl, colWidths=[1.0 * inch, 1.15 * inch, 1.15 * inch, 0.95 * inch, 1.1 * inch, 1.15 * inch], repeatRows=1)
     t_wk.setStyle(_table_style())
     story.append(t_wk)
 
@@ -373,7 +383,7 @@ def generate_full_report(
         ),
     ])
 
-    doc.build(story)
+    doc.build(story, onFirstPage=_draw_footer, onLaterPages=_draw_footer)
     return out_path
 
 

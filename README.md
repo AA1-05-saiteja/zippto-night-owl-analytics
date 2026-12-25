@@ -1,7 +1,10 @@
-# Zippto Night Owl Analytics — Are Late-Night Orders Making or Losing Money?
+# Zippto Night Owl — Midnight Intelligence
 
 **India AI Open Round 2 (Data Analyst — Build)**  
 **Participant:** Kota Sai Teja  
+**Repository:** https://github.com/AA1-05-saiteja/zippto-night-owl-analytics  
+**Full Analytical Report (PDF):** https://github.com/AA1-05-saiteja/zippto-night-owl-analytics/blob/main/reports/Zippto_Night_Owl_Report.pdf  
+**One-Page CFO Memo (PDF):** https://github.com/AA1-05-saiteja/zippto-night-owl-analytics/blob/main/reports/CFO_Memo.pdf  
 
 ## 1. Business Objective
 Zippto launched **Night Owl** (00:00–04:00 IST grocery delivery) on **28 September 2026** across four cities (Bengaluru, Mumbai, Gurugram, Hyderabad), alongside a 42,000-customer randomized **free-delivery experiment**. This project evaluates:
@@ -9,6 +12,15 @@ Zippto launched **Night Owl** (00:00–04:00 IST grocery delivery) on **28 Septe
 2. Which cities perform better or worse.
 3. Whether free delivery drives sustainable customer acquisition or destroys margin.
 4. Whether Zippto should continue, modify, or discontinue Night Owl.
+
+## 2. Dashboard Highlights ("Midnight Intelligence" UI/UX)
+- **Midnight Intelligence Design System:** Midnight Navy (`#0B1220`), Dark Surface (`#131E30`), Electric Violet (`#8B5CF6`), Teal (`#14B8A6`), Positive Green (`#22C55E`), Negative Red (`#EF4444`), Inter typography, Dark/Light theme switcher, and responsive desktop/mobile layouts.
+- **Grouped Sidebar & Persistent Global Filter Toolbar:** `st.navigation` grouped into Overview, Business Intelligence, Growth Intelligence, Decision Intelligence, and Resources, with session-state persisted filters and 1-click presets (`Since Launch`, `Night Only`, `Day Only`, `All 16 Weeks`, `Free Delivery`, `Control Group`, `Reset All`).
+- **Midnight Profitability Clock:** Interactive 24-hour radial chart (`00:00–23:00 IST`) highlighting the `00:00–04:00` Night Owl window with metric switching and accessible conventional view.
+- **Revenue Leakage Explorer:** Interactive cost-sheet waterfall across Night/Day/City slices, zero-order store-night ledger, and separate refund-adjusted sensitivity analysis.
+- **City Profitability Matrix:** 4-quadrant bubble chart + `City → Store → Hour` drill-down.
+- **Night Owl Decision Simulator:** Interactive CFO what-if simulator for store cost, rider cost, packaging, delivery fee, AOV, discount %, and order volume.
+- **Conversational AI Data Analyst:** Read-only DuckDB SQL chat interface with offline deterministic fallback, SQL transparency, auto-charting, and PII protection.
 
 ## 2. Verified Key Findings
 - **Night Delivery Is Losing Money:** Over the 8 post-launch weeks (29,343 night orders), variable contribution is **+₹48.71/order** (+₹14.29L), but **₹2,300/store-night** fixed costs across 896 store-nights (₹20.61L) result in a **net loss of ₹-6,31,513.43 (₹-21.52/order)** — compared to **+₹97.17/order** (+₹1.40 Cr) for daytime orders.

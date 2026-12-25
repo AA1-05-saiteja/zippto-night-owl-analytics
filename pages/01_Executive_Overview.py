@@ -1,4 +1,4 @@
-"""Page 01: Executive Overview."""
+"""Page 01: Executive Dashboard — Zippto Night Owl Midnight Intelligence."""
 
 from __future__ import annotations
 
@@ -8,32 +8,39 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from src.dashboard_utils import (
-    NAVY,
+    ELECTRIC_VIOLET,
     NEG_RED,
     POS_GREEN,
     TEAL,
+    WARNING_AMBER,
     format_inr,
+    get_plotly_template,
     inject_custom_css,
     load_orders_ue,
     load_store_ledger,
     render_global_filters,
+    render_page_header,
+    safe_page_config,
 )
 
-st.set_page_config(page_title="Executive Overview | Zippto Night Owl", layout="wide")
+safe_page_config("Executive Dashboard | Zippto Night Owl")
 inject_custom_css()
 
-st.title("Executive Overview")
-st.markdown('<span class="badge-official">Filter-Responsive View (Default: Post-Launch Weeks 9–16)</span>', unsafe_allow_html=True)
+render_page_header(
+    "Overview / Executive Dashboard",
+    "Executive Dashboard",
+    "Real-time financial, operational, and customer KPIs across Zippto's 16-week dataset and Night Owl launch.",
+)
 
 orders = load_orders_ue()
 ledger = load_store_ledger()
 filtered = render_global_filters(orders, default_post_launch=True)
 
 if filtered.empty:
-    st.warning("No orders match the selected filters. Please widen your filter criteria.")
+    st.warning("No orders match the selected filters. Click 'Reset All' in the filter toolbar or widen your criteria.")
     st.stop()
 
-# Compute filtered store-night cost for matching post-launch night orders
+# Compute filtered store-night cost safely (no zero-order loss)
 night_filtered = filtered.loc[filtered["is_post_launch"] & filtered["is_night"]]
 if not night_filtered.empty:
     sel_dates = set(night_filtered["order_date"].unique())
@@ -45,50 +52,126 @@ else:
 
 n_orders = len(filtered)
 gross_gmv = float(filtered["gmv"].sum())
+refunds = float(filtered["refund_amount"].sum())
 net_gmv = float(filtered["net_gmv"].sum())
 aov = gross_gmv / n_orders
 var_contrib = float(filtered["variable_contribution"].sum())
 total_contrib = var_contrib - store_cost
 margin_per_order = total_contrib / n_orders
 on_time_pct = float(filtered["is_on_time"].mean() * 100.0)
+refund_rate_pct = (refunds / gross_gmv * 100.0) if gross_gmv > 0 else 0.0
 
-cust_counts = filtered.groupby("customer_id").size()
-repeat_rate = float((cust_counts >= 2).mean() * 100.0) if len(cust_counts) > 0 else 0.0
+if not night_filtered.empty:
+    ncust = night_filtered.groupby("customer_id").size()
+    night_repeat_pct = float((ncust >= 2).mean() * 100.0)
+else:
+    night_repeat_pct = 0.0
 
-c1, c2, c3, c4, c5, c6, c7 = st.columns(7)
-c1.metric("Delivered Orders", f"{n_orders:,}")
-c2.metric("Gross GMV", format_inr(gross_gmv))
-c3.metric("Net GMV", format_inr(net_gmv))
-c4.metric("AOV", f"₹{aov:,.2f}")
-c5.metric("Margin / Order", f"₹{margin_per_order:,.2f}")
-c6.metric("Customer Repeat %", f"{repeat_rate:.2f}%")
-c7.metric("On-Time %", f"{on_time_pct:.2f}%")
+# 8 Executive KPI Cards (2 balanced rows of 4)
+r1c1, r1c2, r1c3, r1c4 = st.columns(4)
+r1c1.metric(
+    "📦 Delivered Orders",
+    f"{n_orders:,}",
+    delta=f"{len(night_filtered):,} night orders",
+    help="Cleaned, non-test, deduplicated DELIVERED orders matching current filters.",
+)
+r1c2.metric(
+    "💰 Gross GMV",
+    format_inr(gross_gmv),
+    delta=f"Refunds: {format_inr(-refunds)}",
+    delta_color="off",
+    help="Sum of original delivered-order GMV before subtracting refunds.",
+)
+r1c3.metric(
+    "💎 Net GMV",
+    format_inr(net_gmv),
+    delta=f"Net/Gross: {(net_gmv / gross_gmv * 100.0):.1f}%" if gross_gmv else "0%",
+    help="Gross GMV minus positive refund amounts.",
+)
+r1c4.metric(
+    "🛒 Average Order Value",
+    f"₹{aov:,.2f}",
+    delta="AOV = Gross GMV / Orders",
+    delta_color="off",
+    help="Gross GMV divided by delivered order count.",
+)
+
+r2c1, r2c2, r2c3, r2c4 = st.columns(4)
+r2c1.metric(
+    "📊 Contribution Margin / Order",
+    f"₹{margin_per_order:,.2f}",
+    delta=f"Total: {format_inr(total_contrib)}",
+    delta_color="normal" if margin_per_order >= 0 else "inverse",
+    help="Total Contribution (Net Revenue - Rider - Packaging - Night Store Cost) / Delivered Orders.",
+)
+r2c2.metric(
+    "🔁 Night Repeat Rate",
+    f"{night_repeat_pct:.2f}%",
+    delta="Customers with >= 2 night orders",
+    delta_color="off",
+    help="Share of post-launch night customers in the selection who placed 2+ night orders.",
+)
+r2c3.metric(
+    "⏱️ On-Time Delivery %",
+    f"{on_time_pct:.2f}%",
+    delta="Delivered <= Promised mins",
+    delta_color="off",
+    help="Percentage of delivered orders arriving within promised_minutes.",
+)
+r2c4.metric(
+    "↩️ Refund Rate",
+    f"{refund_rate_pct:.2f}%",
+    delta=f"{format_inr(refunds)} refunded",
+    delta_color="inverse" if refund_rate_pct > 2.5 else "off",
+    help="Total refunded GMV divided by Gross GMV × 100.",
+)
 
 st.divider()
 
-col_left, col_right = st.columns(2)
+# Interactive Metric Switcher + Weekly Trend + Night vs Day Comparison
+metric_choice = st.radio(
+    "Switch Trend Metric",
+    ["Delivered Orders", "Net GMV (₹)", "AOV (₹)", "Variable Contribution / Order (₹)"],
+    horizontal=True,
+)
+
+weekly = (
+    filtered.groupby(["week_num", "time_band"], as_index=False)
+    .agg(
+        orders=("order_id", "count"),
+        net_gmv=("net_gmv", "sum"),
+        aov=("gmv", "mean"),
+        var_cm=("variable_contribution", "mean"),
+    )
+    .sort_values("week_num")
+)
+metric_col_map = {
+    "Delivered Orders": "orders",
+    "Net GMV (₹)": "net_gmv",
+    "AOV (₹)": "aov",
+    "Variable Contribution / Order (₹)": "var_cm",
+}
+y_col = metric_col_map[metric_choice]
+
+col_left, col_right = st.columns([1.2, 1.0])
 
 with col_left:
-    st.subheader("Weekly Order & Net GMV Trend")
-    weekly = (
-        filtered.groupby(["week_num", "time_band"], as_index=False)
-        .agg(orders=("order_id", "count"), net_gmv=("net_gmv", "sum"))
-        .sort_values("week_num")
-    )
+    st.subheader(f"Weekly Trend: {metric_choice}")
     fig_wk = px.bar(
         weekly,
         x="week_num",
-        y="orders",
+        y=y_col,
         color="time_band",
-        barmode="stack",
-        color_discrete_map={"Night (00:00-04:00)": TEAL, "Day (04:00-24:00)": NAVY},
-        labels={"week_num": "Week Number", "orders": "Delivered Orders", "time_band": "Time Band"},
+        barmode="group" if y_col in ("aov", "var_cm") else "stack",
+        template=get_plotly_template(),
+        color_discrete_map={"Night (00:00-04:00)": ELECTRIC_VIOLET, "Day (04:00-24:00)": TEAL},
+        labels={"week_num": "Week (1–16)", y_col: metric_choice, "time_band": "Time Band"},
     )
-    fig_wk.update_layout(height=380, margin=dict(l=10, r=10, t=20, b=10))
+    fig_wk.update_layout(height=380, margin=dict(l=16, r=16, t=24, b=16), legend=dict(orientation="h", y=1.08))
     st.plotly_chart(fig_wk, use_container_width=True)
 
 with col_right:
-    st.subheader("Night vs Day Unit Economics Comparison")
+    st.subheader("Night vs Day Unit Margin Comparison")
     nd = (
         filtered.groupby("time_band", as_index=False)
         .agg(
@@ -113,8 +196,29 @@ with col_right:
         )
     )
     fig_nd.update_layout(
+        template=get_plotly_template(),
         yaxis_title="Contribution Margin / Order (₹)",
         height=380,
-        margin=dict(l=10, r=10, t=20, b=10),
+        margin=dict(l=16, r=16, t=24, b=16),
     )
     st.plotly_chart(fig_nd, use_container_width=True)
+
+# Dynamic Business Insight Panel (never hardcoded)
+st.subheader("Dynamic Business Insight Panel")
+nd_lines = []
+for _, r in nd.iterrows():
+    nd_lines.append(
+        f"**{r['time_band']}**: {int(r['orders']):,} orders | AOV ₹{r['aov']:,.2f} | "
+        f"On-Time {r['on_time_pct']:.2f}% | Contribution Margin **₹{r['margin_per_order']:,.2f}/order** "
+        f"(Total: {format_inr(r['total_contrib'])})"
+    )
+st.info("\n\n".join(nd_lines))
+
+with st.expander("View & Download Filtered Weekly Summary Table"):
+    st.dataframe(weekly.round(2), use_container_width=True, hide_index=True)
+    st.download_button(
+        "Download Weekly Summary (CSV)",
+        data=weekly.to_csv(index=False).encode("utf-8"),
+        file_name="zippto_weekly_summary.csv",
+        mime="text/csv",
+    )

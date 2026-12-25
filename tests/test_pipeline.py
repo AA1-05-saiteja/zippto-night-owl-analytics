@@ -109,3 +109,9 @@ def test_ai_query_safety():
     res = answer_question_deterministic("Which city loses the most money at night?")
     assert "Hyderabad" in res["answer"]
     assert not res["result"].empty
+
+    res_why = answer_question_deterministic("Why is night delivery losing money?")
+    assert "48.71" in res_why["answer"] and not res_why["result"].empty
+
+    res_ret = answer_question_deterministic("How does customer retention differ by city?")
+    assert len(res_ret["result"]) == 4

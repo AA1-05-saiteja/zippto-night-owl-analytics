@@ -1,9 +1,10 @@
-"""Shared data loading, caching, theme styling, and global sidebar filters for Streamlit."""
+"""Shared data loading, caching, Midnight Intelligence theme, and persistent global filters."""
 
 from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import Any
 
 import pandas as pd
 import streamlit as st
@@ -16,12 +17,20 @@ from src.download_data import ensure_raw_data, get_processed_dir
 from src.experiment_analysis import run_experiment_analysis
 from src.forecasting import run_demand_forecast
 
-NAVY = "#0F172A"
-TEAL = "#0F766E"
-TEAL_LIGHT = "#14B8A6"
-POS_GREEN = "#16A34A"
-NEG_RED = "#DC2626"
-NEUTRAL_BG = "#F8FAFC"
+# Midnight Intelligence Palette
+MIDNIGHT_NAVY = "#0B1220"
+DARK_SURFACE = "#131E30"
+ELECTRIC_VIOLET = "#8B5CF6"
+TEAL = "#14B8A6"
+POS_GREEN = "#22C55E"
+NEG_RED = "#EF4444"
+WARNING_AMBER = "#F59E0B"
+LIGHT_TEXT = "#F8FAFC"
+MUTED_TEXT = "#94A3B8"
+
+# Backward-compatible aliases
+NAVY = MIDNIGHT_NAVY
+NEUTRAL_BG = MIDNIGHT_NAVY
 
 
 def format_inr(val: float, decimals: int = 2) -> str:
@@ -35,39 +44,144 @@ def format_inr(val: float, decimals: int = 2) -> str:
     return f"{sign}₹{v:,.{decimals}f}"
 
 
+def get_theme_mode() -> str:
+    """Return 'dark' or 'light' from session state."""
+    if "ui_theme" not in st.session_state:
+        st.session_state["ui_theme"] = "dark"
+    return st.session_state["ui_theme"]
+
+
+def get_plotly_template() -> str:
+    return "plotly_dark" if get_theme_mode() == "dark" else "plotly_white"
+
+
 def inject_custom_css() -> None:
+    """Inject Midnight Intelligence CSS supporting both dark and light themes."""
+    mode = get_theme_mode()
+    if mode == "dark":
+        bg = MIDNIGHT_NAVY
+        surface = DARK_SURFACE
+        border = "#1E293B"
+        txt = LIGHT_TEXT
+        muted = MUTED_TEXT
+    else:
+        bg = "#F8FAFC"
+        surface = "#FFFFFF"
+        border = "#E2E8F0"
+        txt = "#0F172A"
+        muted = "#475569"
+
     st.markdown(
         f"""
         <style>
-        .stApp {{ background-color: {NEUTRAL_BG}; color: {NAVY}; }}
-        h1, h2, h3 {{ color: {NAVY}; font-weight: 700; }}
-        div[data-testid="stMetric"] {{
-            background-color: #FFFFFF;
-            border: 1px solid #E2E8F0;
-            border-left: 4px solid {TEAL};
-            border-radius: 8px;
-            padding: 12px 16px;
-            box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+        html, body, [class*="css"] {{
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
         }}
-        .kpi-banner {{
-            background: linear-gradient(90deg, {NAVY} 0%, {TEAL} 100%);
-            color: #FFFFFF;
-            padding: 14px 20px;
+        .stApp {{
+            background-color: {bg};
+            color: {txt};
+        }}
+        section[data-testid="stSidebar"] {{
+            background-color: {surface};
+            border-right: 1px solid {border};
+        }}
+        h1 {{
+            font-size: 2rem !important;
+            font-weight: 700 !important;
+            color: {txt} !important;
+            margin-bottom: 8px !important;
+        }}
+        h2, h3 {{
+            font-size: 1.35rem !important;
+            font-weight: 600 !important;
+            color: {txt} !important;
+            margin-top: 16px !important;
+            margin-bottom: 8px !important;
+        }}
+        div[data-testid="stMetric"] {{
+            background-color: {surface};
+            border: 1px solid {border};
+            border-left: 4px solid {TEAL};
             border-radius: 10px;
+            padding: 16px;
+            min-height: 112px;
+        }}
+        div[data-testid="stMetricValue"] {{
+            font-size: 1.85rem !important;
+            font-weight: 700 !important;
+        }}
+        .mi-breadcrumb {{
+            font-size: 0.85rem;
+            color: {muted};
+            margin-bottom: 4px;
+            letter-spacing: 0.02em;
+        }}
+        .mi-subtitle {{
+            font-size: 0.95rem;
+            color: {muted};
             margin-bottom: 16px;
         }}
-        .badge-official {{
-            background-color: #E0F2FE;
-            color: #0369A1;
-            padding: 3px 8px;
-            border-radius: 4px;
+        .mi-card {{
+            background-color: {surface};
+            border: 1px solid {border};
+            border-radius: 10px;
+            padding: 16px 20px;
+            margin-bottom: 16px;
+        }}
+        .mi-chip {{
+            display: inline-block;
+            background-color: rgba(20, 184, 166, 0.14);
+            color: {TEAL};
+            border: 1px solid rgba(20, 184, 166, 0.35);
+            padding: 4px 10px;
+            border-radius: 999px;
             font-size: 0.8rem;
             font-weight: 600;
+            margin-right: 8px;
+            margin-bottom: 8px;
+        }}
+        .mi-chip-violet {{
+            display: inline-block;
+            background-color: rgba(139, 92, 246, 0.15);
+            color: {ELECTRIC_VIOLET};
+            border: 1px solid rgba(139, 92, 246, 0.35);
+            padding: 4px 10px;
+            border-radius: 999px;
+            font-size: 0.8rem;
+            font-weight: 600;
+            margin-right: 8px;
+            margin-bottom: 8px;
         }}
         </style>
         """,
         unsafe_allow_html=True,
     )
+
+
+def safe_page_config(title: str) -> None:
+    """Call set_page_config safely whether invoked standalone or via st.navigation."""
+    try:
+        st.set_page_config(page_title=title, page_icon="🦉", layout="wide", initial_sidebar_state="expanded")
+    except Exception:
+        pass
+
+
+def render_page_header(breadcrumb: str, title: str, description: str) -> None:
+    """Render consistent breadcrumb, 32px title, and muted description."""
+    st.markdown(f'<div class="mi-breadcrumb">{breadcrumb}</div>', unsafe_allow_html=True)
+    st.title(title)
+    st.markdown(f'<div class="mi-subtitle">{description}</div>', unsafe_allow_html=True)
+
+
+def render_theme_toggle() -> None:
+    """Render light/dark theme switcher in sidebar."""
+    with st.sidebar:
+        is_dark = st.toggle("Midnight Dark Theme", value=(get_theme_mode() == "dark"), key="theme_toggle_ui")
+        new_mode = "dark" if is_dark else "light"
+        if new_mode != st.session_state.get("ui_theme"):
+            st.session_state["ui_theme"] = new_mode
+            st.rerun()
 
 
 @st.cache_resource(show_spinner="Initializing Zippto Night Owl analytical database...")
@@ -119,7 +233,7 @@ def load_audit() -> pd.DataFrame:
 
 
 @st.cache_data(ttl=3600)
-def load_cleaning_summary() -> dict:
+def load_cleaning_summary() -> dict[str, Any]:
     ensure_pipeline_ready()
     with open(get_processed_dir() / "cleaning_summary.json", "r", encoding="utf-8") as f:
         return json.load(f)
@@ -132,65 +246,130 @@ def load_business_answers() -> pd.DataFrame:
 
 
 @st.cache_data(ttl=3600)
-def load_experiment_summary() -> dict:
+def load_experiment_summary() -> dict[str, Any]:
     ensure_pipeline_ready()
     with open(get_processed_dir() / "experiment_summary.json", "r", encoding="utf-8") as f:
         return json.load(f)
 
 
 @st.cache_data(ttl=3600)
-def load_customer_summary() -> dict:
+def load_customer_summary() -> dict[str, Any]:
     ensure_pipeline_ready()
     with open(get_processed_dir() / "customer_analysis_summary.json", "r", encoding="utf-8") as f:
         return json.load(f)
 
 
 @st.cache_data(ttl=3600)
-def load_forecast_summary() -> dict:
+def load_forecast_summary() -> dict[str, Any]:
     ensure_pipeline_ready()
     with open(get_processed_dir() / "demand_forecast.json", "r", encoding="utf-8") as f:
         return json.load(f)
 
 
-def render_global_filters(orders: pd.DataFrame, default_post_launch: bool = True) -> pd.DataFrame:
-    """Render global sidebar filters and return the filtered order DataFrame."""
-    st.sidebar.header("Global Filters")
-    st.sidebar.caption("Filters apply dynamically to exploratory charts & KPIs. Official full-period answers are labeled separately.")
-
+def _init_filter_state(orders: pd.DataFrame, default_post_launch: bool = True) -> None:
+    """Initialize persistent non-widget session-state filters once."""
     cities = sorted(orders["city"].unique().tolist())
-    sel_cities = st.sidebar.multiselect("City", cities, default=cities)
-
-    night_day_mode = st.sidebar.radio("Night / Day", ["All", "Night Only (00:00-04:00)", "Day Only (04:00-24:00)"], index=0)
-
-    hour_bands = sorted(orders["time_band"].unique().tolist())
-    sel_bands = st.sidebar.multiselect("Hour Band", hour_bands, default=hour_bands)
-
     hours = sorted(orders["order_hour"].unique().tolist())
-    sel_hours = st.sidebar.multiselect("Individual Hour (IST)", hours, default=hours)
-
     weeks = sorted(orders["week_num"].unique().tolist())
-    default_weeks = [w for w in weeks if w >= 9] if default_post_launch else weeks
-    sel_weeks = st.sidebar.multiselect("Week (1-16)", weeks, default=default_weeks)
-
+    exp_groups = sorted(orders["experiment_group"].unique().tolist())
+    stores = sorted(orders["store_id"].unique().tolist())
     min_d = orders["order_date"].min()
     max_d = orders["order_date"].max()
-    default_start = pd.Timestamp("2026-09-28").date() if default_post_launch else min_d
-    date_range = st.sidebar.date_input("Date Range (IST)", value=(default_start, max_d), min_value=min_d, max_value=max_d)
+    launch_d = pd.Timestamp("2026-09-28").date()
 
-    exp_groups = sorted(orders["experiment_group"].unique().tolist())
-    sel_groups = st.sidebar.multiselect("Experiment Group", exp_groups, default=exp_groups)
+    defaults = {
+        "persist_cities": cities,
+        "persist_night_day": "All",
+        "persist_hours": hours,
+        "persist_weeks": [w for w in weeks if w >= 9] if default_post_launch else weeks,
+        "persist_dates": (launch_d if default_post_launch else min_d, max_d),
+        "persist_groups": exp_groups,
+        "persist_stores": stores,
+    }
+    for k, v in defaults.items():
+        if k not in st.session_state:
+            st.session_state[k] = v
 
-    stores = sorted(orders["store_id"].unique().tolist())
-    sel_stores = st.sidebar.multiselect("Store", stores, default=stores)
 
-    if isinstance(date_range, tuple) and len(date_range) == 2:
+def render_global_filters(orders: pd.DataFrame, default_post_launch: bool = True) -> pd.DataFrame:
+    """Render persistent global filter toolbar + quick presets and return filtered DataFrame."""
+    render_theme_toggle()
+    _init_filter_state(orders, default_post_launch=default_post_launch)
+
+    all_cities = sorted(orders["city"].unique().tolist())
+    all_hours = sorted(orders["order_hour"].unique().tolist())
+    all_weeks = sorted(orders["week_num"].unique().tolist())
+    all_groups = sorted(orders["experiment_group"].unique().tolist())
+    all_stores = sorted(orders["store_id"].unique().tolist())
+    min_d = orders["order_date"].min()
+    max_d = orders["order_date"].max()
+    launch_d = pd.Timestamp("2026-09-28").date()
+    nd_options = ["All", "Night Only (00:00-04:00)", "Day Only (04:00-24:00)"]
+
+    with st.expander("Global Filter Toolbar & Quick Presets", expanded=False):
+        p1, p2, p3, p4, p5, p6, p7 = st.columns(7)
+        if p1.button("Since Launch", use_container_width=True):
+            st.session_state["persist_weeks"] = [w for w in all_weeks if w >= 9]
+            st.session_state["persist_dates"] = (launch_d, max_d)
+            st.session_state["persist_night_day"] = "All"
+            st.session_state["persist_hours"] = all_hours
+            st.rerun()
+        if p2.button("Night Only", use_container_width=True):
+            st.session_state["persist_night_day"] = "Night Only (00:00-04:00)"
+            st.session_state["persist_hours"] = [0, 1, 2, 3]
+            st.rerun()
+        if p3.button("Day Only", use_container_width=True):
+            st.session_state["persist_night_day"] = "Day Only (04:00-24:00)"
+            st.session_state["persist_hours"] = [h for h in all_hours if h >= 4]
+            st.rerun()
+        if p4.button("All 16 Weeks", use_container_width=True):
+            st.session_state["persist_weeks"] = all_weeks
+            st.session_state["persist_dates"] = (min_d, max_d)
+            st.rerun()
+        if p5.button("Free Delivery", use_container_width=True):
+            st.session_state["persist_groups"] = ["free_delivery"] if "free_delivery" in all_groups else all_groups
+            st.rerun()
+        if p6.button("Control Group", use_container_width=True):
+            st.session_state["persist_groups"] = ["control"] if "control" in all_groups else all_groups
+            st.rerun()
+        if p7.button("Reset All", type="primary", use_container_width=True):
+            st.session_state["persist_cities"] = all_cities
+            st.session_state["persist_night_day"] = "All"
+            st.session_state["persist_hours"] = all_hours
+            st.session_state["persist_weeks"] = [w for w in all_weeks if w >= 9] if default_post_launch else all_weeks
+            st.session_state["persist_dates"] = (launch_d if default_post_launch else min_d, max_d)
+            st.session_state["persist_groups"] = all_groups
+            st.session_state["persist_stores"] = all_stores
+            st.rerun()
+
+        c1, c2, c3, c4 = st.columns(4)
+        sel_cities = c1.multiselect("City", all_cities, default=st.session_state["persist_cities"])
+        nd_idx = nd_options.index(st.session_state["persist_night_day"]) if st.session_state["persist_night_day"] in nd_options else 0
+        night_day_mode = c2.selectbox("Night / Day", nd_options, index=nd_idx)
+        sel_groups = c3.multiselect("Experiment Group", all_groups, default=st.session_state["persist_groups"])
+        date_range = c4.date_input("Date Range (IST)", value=st.session_state["persist_dates"], min_value=min_d, max_value=max_d)
+
+        c5, c6, c7 = st.columns(3)
+        sel_weeks = c5.multiselect("Week (1–16)", all_weeks, default=st.session_state["persist_weeks"])
+        sel_hours = c6.multiselect("Hour (0–23 IST)", all_hours, default=st.session_state["persist_hours"])
+        sel_stores = c7.multiselect("Store", all_stores, default=st.session_state["persist_stores"])
+
+        # Persist user changes across page navigation
+        st.session_state["persist_cities"] = sel_cities
+        st.session_state["persist_night_day"] = night_day_mode
+        st.session_state["persist_groups"] = sel_groups
+        st.session_state["persist_dates"] = date_range
+        st.session_state["persist_weeks"] = sel_weeks
+        st.session_state["persist_hours"] = sel_hours
+        st.session_state["persist_stores"] = sel_stores
+
+    if isinstance(date_range, (tuple, list)) and len(date_range) == 2:
         d_start, d_end = date_range
     else:
         d_start, d_end = min_d, max_d
 
     mask = (
         orders["city"].isin(sel_cities)
-        & orders["time_band"].isin(sel_bands)
         & orders["order_hour"].isin(sel_hours)
         & orders["week_num"].isin(sel_weeks)
         & (orders["order_date"] >= d_start)
@@ -203,4 +382,25 @@ def render_global_filters(orders: pd.DataFrame, default_post_launch: bool = True
     elif night_day_mode.startswith("Day"):
         mask &= ~orders["is_night"]
 
-    return orders.loc[mask].copy()
+    filtered = orders.loc[mask].copy()
+
+    # Active filter indicators
+    st.markdown(
+        f'<span class="mi-chip">Matching Orders: {len(filtered):,} / {len(orders):,}</span>'
+        f'<span class="mi-chip-violet">Cities: {len(sel_cities)}/4 | Weeks: {len(sel_weeks)}/16 | Mode: {night_day_mode}</span>',
+        unsafe_allow_html=True,
+    )
+    return filtered
+
+
+def style_numeric_df(df: pd.DataFrame, currency_cols: list[str] | None = None, pct_cols: list[str] | None = None):
+    """Return a Pandas Styler with right-aligned numbers and left-aligned text."""
+    currency_cols = currency_cols or []
+    pct_cols = pct_cols or []
+    fmt: dict[str, str] = {}
+    for col in df.columns:
+        if col in currency_cols:
+            fmt[col] = "₹{:,.2f}"
+        elif col in pct_cols:
+            fmt[col] = "{:.2f}%"
+    return df.style.format(fmt, na_rep="—")
