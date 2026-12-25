@@ -250,9 +250,9 @@ def generate_full_report(
     t_city.setStyle(_table_style())
     story.append(t_city)
 
-    # 12 Business Questions
+    # 12 Business Questions + Executed SQL Queries
     story.append(PageBreak())
-    story.append(Paragraph("4. All 12 Official Business Questions (SQL &amp; Pandas Verified)", h1))
+    story.append(Paragraph("4. All 12 Official Business Questions &amp; Executed SQL Queries", h1))
     qa_tbl_data = [["ID", "Question", "Calculated Answer", "Status"]] + [
         [r["Question ID"], _p(r["Business question"]), _p(r["Calculated answer"]), _p(r["Validation status"])]
         for _, r in qa_df.iterrows()
@@ -260,16 +260,44 @@ def generate_full_report(
     t_qa = Table(qa_tbl_data, colWidths=[0.4 * inch, 2.7 * inch, 2.4 * inch, 1.0 * inch])
     t_qa.setStyle(_table_style())
     story.append(t_qa)
+    story.append(Spacer(1, 6))
+    story.append(Paragraph("Executed DuckDB SQL Queries (Q1–Q12)", h2))
+    sql_style = ParagraphStyle("SQLCode", parent=styles["Normal"], fontName="Courier", fontSize=7.0, leading=8.8, textColor=NAVY, backColor=LIGHT_BG)
+    for _, r in qa_df.iterrows():
+        q_sql = str(r["SQL query"]).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\n", "<br/>")
+        story.append(Paragraph(f"<b>{r['Question ID']}:</b> {r['Business question']}", cell_s))
+        story.append(Paragraph(q_sql, sql_style))
+        story.append(Spacer(1, 3))
+
+    # Hourly Unit Economics Summary
+    story.append(Paragraph("4b. Hourly Night vs Peak Day Unit Economics", h2))
+    hr_df = pd.DataFrame(ue["hourly"])
+    hr_sub = hr_df.loc[hr_df["order_hour"].isin([0, 1, 2, 3, 12, 19, 20, 22])]
+    hr_tbl = [["Hour (IST)", "Band", "Orders", "AOV", "Var. CM/Order"]] + [
+        [
+            f"{int(r['order_hour']):02d}:00",
+            "Night" if r["is_night"] else "Day",
+            f"{int(r['delivered_orders']):,}",
+            f"Rs. {r['aov']:.2f}",
+            f"Rs. {r['variable_contribution_per_order']:.2f}",
+        ]
+        for _, r in hr_sub.iterrows()
+    ]
+    t_hr = Table(hr_tbl, colWidths=[0.9 * inch, 0.8 * inch, 1.1 * inch, 1.2 * inch, 1.5 * inch])
+    t_hr.setStyle(_table_style())
+    story.append(t_hr)
 
     # Experiment Analysis
     story.extend([
-        Paragraph("5. Free-Delivery Experiment &amp; Novelty Effect", h1),
+        Paragraph("5. Free-Delivery Experiment, Randomization &amp; Novelty Effect", h1),
         Paragraph(
             f"Randomization passed SRM check (21,098 free_delivery vs 20,902 control, chi2={exp_sum['randomization']['srm_chi2']}, "
-            f"p={exp_sum['randomization']['srm_p_value']}). Under Intent-to-Treat, night orders/user increased +14.85% "
-            f"(0.7467 vs 0.6501, p&lt;0.001), but conversion rate was statistically unchanged (21.53% vs 21.18%, p=0.377) and "
-            f"variable contribution/user fell -30.96% (Rs. 27.82 vs Rs. 40.30, p&lt;0.001). Weekly order lift decayed from "
-            f"+36.52% in Week 1 to -0.12% in Week 8.",
+            f"p={exp_sum['randomization']['srm_p_value']}). City (p={exp_sum['randomization']['city_chi2_p_value']}), "
+            f"pre-launch orders (SMD={exp_sum['randomization']['pre_launch_orders_smd']}, p={exp_sum['randomization']['pre_launch_orders_p_value']}), "
+            f"and pre-launch GMV (SMD={exp_sum['randomization']['pre_launch_gmv_smd']}, p={exp_sum['randomization']['pre_launch_gmv_p_value']}) "
+            f"are balanced. Under Intent-to-Treat, night orders/user increased +14.85% (0.7467 vs 0.6501, p&lt;0.001), but conversion rate "
+            f"was statistically unchanged (21.53% vs 21.18%, p=0.377) and variable contribution/user fell -30.96% (Rs. 27.82 vs Rs. 40.30, p&lt;0.001). "
+            f"Weekly order lift decayed from +36.52% in Week 1 to -0.12% in Week 8.",
             body,
         ),
         Spacer(1, 4),
@@ -289,27 +317,58 @@ def generate_full_report(
     t_exp = Table(exp_tbl_data, colWidths=[2.1 * inch, 0.85 * inch, 0.8 * inch, 0.75 * inch, 1.2 * inch, 0.8 * inch])
     t_exp.setStyle(_table_style())
     story.append(t_exp)
+    story.append(Spacer(1, 4))
 
-    # Customer Insights, Forecasting, AI Judgment & Conclusion
+    wk_tbl = [["Post-Launch Wk", "Free Del. Orders/User", "Control Orders/User", "Order Lift %", "FD Var CM/User", "Ctrl Var CM/User"]] + [
+        [
+            f"Week {int(r['post_launch_week'])}",
+            f"{r['free_delivery_orders_per_user']:.4f}",
+            f"{r['control_orders_per_user']:.4f}",
+            f"{r['lift_orders_pct']:+.2f}%",
+            f"Rs. {r['free_delivery_var_contrib_per_user']:.2f}",
+            f"Rs. {r['control_var_contrib_per_user']:.2f}",
+        ]
+        for r in exp_sum["weekly_novelty"]
+    ]
+    t_wk = Table(wk_tbl, colWidths=[1.0 * inch, 1.2 * inch, 1.2 * inch, 0.95 * inch, 1.05 * inch, 1.1 * inch])
+    t_wk.setStyle(_table_style())
+    story.append(t_wk)
+
+    # Customer Insights, Forecasting, CFO Memo, AI Judgment, Limitations & Conclusion
     story.extend([
-        Paragraph("6. Customer Behaviour, Demand Forecast &amp; AI Judgment", h1),
+        Paragraph("6. Customer Behaviour &amp; 4-Week Demand Forecast", h1),
         Paragraph(
             f"<b>Daytime Habit Hypothesis:</b> Night users averaged 3.45 pre-launch and 3.44 post-launch day orders/user "
             f"(vs 3.40 and 3.44 for non-night users), and the randomized experiment showed no significant daytime spillover (p=0.275).<br/>"
-            f"<b>4-Week Demand Forecast:</b> Best validated model on 14-day holdout is <b>{fc_sum['overall']['best_model']}</b> "
+            f"<b>4-Week Demand Forecast:</b> Best validated model on 14-day time-based holdout is <b>{fc_sum['overall']['best_model']}</b> "
             f"(MAE={fc_sum['overall']['model_scores'][fc_sum['overall']['best_model']]['MAE']}, "
             f"RMSE={fc_sum['overall']['model_scores'][fc_sum['overall']['best_model']]['RMSE']}, "
-            f"WAPE={fc_sum['overall']['model_scores'][fc_sum['overall']['best_model']]['WAPE_pct']}%). "
-            f"Limitation: only 8 post-launch weeks exist.<br/>"
-            f"<b>AI Judgment:</b> Logged 6 key verification points in reports/AI_Judgment.md, including catching the -R refund suffix, "
-            f"cross-system UTC duplicates, and correcting an initial Q5 SLA assumption using executed SQL.",
+            f"WAPE={fc_sum['overall']['model_scores'][fc_sum['overall']['best_model']]['WAPE_pct']}%).",
             body,
         ),
-        Paragraph("7. Conclusion &amp; CFO Recommendation", h1),
+        Paragraph("7. One-Page CFO Memo Summary", h1),
         Paragraph(
-            "Night Owl is structurally unprofitable under the current 4-city, free-delivery model (Rs. -6.32L loss). "
-            "Zippto should immediately discontinue free delivery, exit Gurugram and Hyderabad night shifts, and focus on "
-            "reaching the 48 orders/store-night breakeven in Bengaluru and Mumbai via fee restoration and store-cost optimization.",
+            "<b>Decision:</b> Modify &amp; Restrict Night Owl — (1) Discontinue the free-delivery experiment immediately; "
+            "(2) Pause/exit Night Owl in Gurugram (Rs. -50.65/order) &amp; Hyderabad (Rs. -52.14/order), which drive 83.8% of night losses; "
+            "(3) Continue Bengaluru (Rs. -1.77/order) &amp; Mumbai (Rs. -9.41/order) conditionally with a Rs. 25 delivery fee "
+            "(or Rs. 500+ free-delivery threshold) and a 20% store-night cost reduction target. See standalone <b>reports/CFO_Memo.pdf</b>.",
+            body,
+        ),
+        Paragraph("8. AI Judgment, Verification &amp; Limitations", h1),
+        Paragraph(
+            "<b>AI Judgment &amp; Verification:</b> Logged 6 key verification points in <b>reports/AI_Judgment.md</b>, including catching "
+            "the -R refund suffix on 10,005 refunds, normalizing 102,224 UTC timestamps before deduplicating 3,702 cross-system rows, "
+            "fixing PII regex filtering on CTEs in src/ai_analyst.py, and correcting an initial Q5 SLA assumption using executed SQL.<br/>"
+            "<b>Limitations:</b> (1) Only 8 post-launch weeks (56 days) exist for demand forecasting; (2) 163 delivered orders have discount &gt; GMV "
+            "retained under the official cost-sheet formula; (3) Store-night fixed costs are shared across experiment arms at the store level.",
+            body,
+        ),
+        Paragraph("9. Conclusion &amp; Repository Links", h1),
+        Paragraph(
+            "Night Owl is structurally unprofitable under the current 4-city, free-delivery model (Rs. -631,513.43 loss; Rs. -21.52/order). "
+            "Discontinuing free delivery, exiting Gurugram and Hyderabad night shifts, and focusing on the 48 orders/store-night breakeven "
+            "in Bengaluru and Mumbai protects daytime profitability while preserving viable late-night demand.<br/>"
+            "<b>Repository:</b> https://github.com/AA1-05-saiteja/zippto-night-owl-analytics",
             body,
         ),
     ])
